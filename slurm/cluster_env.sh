@@ -33,6 +33,14 @@ case "$CLUSTER" in
     # RRDB temperature encoder. ablation_20260901/enc_temp was n_steps=3 (3 input channels) and
     # failed every encoder arm with a conv1 size mismatch. submit_all.sh now checks this.
     CL_ENC_DIR="${CL_ENC_DIR:-$CL_REPO/diffusionsr/runs/fno_ablation/enc_rrdb}"
+    # si_multi jobs: one W&B data dir (artifact staging) per job on node-local /tmp. With the shared
+    # ~/.local/share/wandb, every job's EXIT trap (rm -rf .../artifacts/staging/) deleted files other
+    # jobs were still uploading (eval 756560_145: "stat .../staging/tmp...: no such file", task FAILED
+    # after a complete eval). The traps expand WANDB_DATA_DIR at exit, so already-queued tasks pick
+    # this up too. Limited to simulti_* job names so other studies' jobs are unchanged.
+    case "${SLURM_JOB_NAME:-}" in
+      simulti_*) export WANDB_DATA_DIR="/tmp/wandb_data_${SLURM_JOB_ID}" ; mkdir -p "$WANDB_DATA_DIR" ;;
+    esac
     ;;
 
   orchard)
