@@ -15,6 +15,8 @@ from torch.utils.data import DataLoader
 from tqdm.auto import tqdm
 import wandb
 
+from diffusionsr.utils import train_images_enabled
+
 from diffusionsr.models.vae_model import (
     PatchDiscriminator,
     VAE2D,
@@ -648,7 +650,8 @@ class VAETrainer:
             )
 
             _wandb_log(metrics, step=self.global_step)
-            if self.sample_interval > 0 and (epoch + 1) % self.sample_interval == 0:
+            # per-epoch preview images: off unless WANDB_TRAIN_IMAGES=1 (utils.train_images_enabled)
+            if self.sample_interval > 0 and (epoch + 1) % self.sample_interval == 0 and train_images_enabled():
                 self._save_reconstruction_plot(dev_loader, epoch, split="validation")
 
             if self.device.type == "cuda":

@@ -28,6 +28,7 @@ from diffusionsr.utils import (
     linear_beta_schedule,
     dict2namespace,
     config_to_field_names,
+    train_images_enabled,
 )
 
 
@@ -894,7 +895,8 @@ class LatentDiffusionTrainer:
             )
             _wandb_log(metrics, step=self.global_step)
 
-            if self.sample_interval > 0 and (epoch + 1) % self.sample_interval == 0:
+            # per-epoch preview images: off unless WANDB_TRAIN_IMAGES=1 (utils.train_images_enabled)
+            if self.sample_interval > 0 and (epoch + 1) % self.sample_interval == 0 and train_images_enabled():
                 self._save_latent_preview(dev_loader, epoch)
             if self.device.type == "cuda":
                 torch.cuda.empty_cache()

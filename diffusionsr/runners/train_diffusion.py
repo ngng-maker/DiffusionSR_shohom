@@ -19,6 +19,7 @@ from diffusionsr.utils import (
     upload_checkpoint_artifact,  # re-exported: train_coupled imports it from here
     cleanup_old_checkpoint_versions,
     sync_checkpoint_file,
+    train_images_enabled,
 )
 from pylab import gca
 from torch.utils.data import DataLoader, Subset
@@ -836,7 +837,9 @@ class DiffusionModel():
                                     "loss_iterations.txt"), unaveraged_train_losses)
 
 
-            if epoch % 2 == 0:
+            # Progress images (2 samples + GT/LR panels, ~20 W&B images per call): off unless
+            # WANDB_TRAIN_IMAGES=1 (utils.train_images_enabled). They also cost a full sampling chain.
+            if epoch % 2 == 0 and train_images_enabled():
                 self.sample_and_save(batch, res, hr, true_lr, upscaled_lr, x_e, step, epoch, split = 'train')
 
             test_losses = []
@@ -896,7 +899,7 @@ class DiffusionModel():
                 sync_checkpoint_file(os.path.join(self.results_folder, "bestmodel_saved.pth"),
                                      self.results_folder)
 
-            if epoch % 2 == 0:
+            if epoch % 2 == 0 and train_images_enabled():
                   self.sample_and_save(batch, res, hr, true_lr, upscaled_lr, x_e, step, epoch, split = 'validation')
 
         # After training: generate and upload loss curves to W&B.

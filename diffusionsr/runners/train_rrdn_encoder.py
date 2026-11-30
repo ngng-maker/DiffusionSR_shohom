@@ -20,7 +20,7 @@ def pretrain_encoder(results_dir, train_dataset, dev_dataset, test_dataset, conf
                      epoch_subsample_frac=None):
 
 
-    from diffusionsr.utils import make_run_name, sync_checkpoint_file, cleanup_old_checkpoint_versions
+    from diffusionsr.utils import make_run_name, sync_checkpoint_file, cleanup_old_checkpoint_versions, log_train_image
     cfg = config or {}
     _run_id_file = os.path.join(results_dir, 'wandb_run_id.txt')
     if os.path.exists(_run_id_file):
@@ -188,7 +188,7 @@ def pretrain_encoder(results_dir, train_dataset, dev_dataset, test_dataset, conf
                 plt.title(f'High Resolution GT, Epoch = {epoch}')
                 plt.colorbar()
                 plt.savefig(os.path.join(results_dir, f'hr-sample-{epoch}.png'))
-                wandb.log({"high_res_gt": wandb.Image(os.path.join(results_dir, f'hr-sample-{epoch}.png'))}, step = epoch)
+                log_train_image("high_res_gt", os.path.join(results_dir, f'hr-sample-{epoch}.png'), step=epoch)
                 plt.clf()
                 plt.figure(dpi = 300)
                 frame_tick()
@@ -199,7 +199,7 @@ def pretrain_encoder(results_dir, train_dataset, dev_dataset, test_dataset, conf
                 plt.colorbar()
 
                 plt.savefig(os.path.join(results_dir, f'lr-downsampled-{epoch}.png'))
-                wandb.log({"low_res_gt": wandb.Image(os.path.join(results_dir, f'lr-downsampled-{epoch}.png'))}, step = epoch)
+                log_train_image("low_res_gt", os.path.join(results_dir, f'lr-downsampled-{epoch}.png'), step=epoch)
                 plt.clf()
                 plt.figure(dpi = 300)
                 frame_tick()
@@ -208,7 +208,7 @@ def pretrain_encoder(results_dir, train_dataset, dev_dataset, test_dataset, conf
                 plt.title(f'Generated HR Sample, Epoch = {epoch}')
                 plt.colorbar()
                 plt.savefig(os.path.join(results_dir, f'generated-sample-{epoch}.png'))
-                wandb.log({"generated_hr": wandb.Image(os.path.join(results_dir, f'generated-sample-{epoch}.png'))}, step = epoch)
+                log_train_image("generated_hr", os.path.join(results_dir, f'generated-sample-{epoch}.png'), step=epoch)
                 plt.clf()
                 plt.close('all')
                 if hr.shape[1] > 1:
@@ -219,7 +219,7 @@ def pretrain_encoder(results_dir, train_dataset, dev_dataset, test_dataset, conf
                     plt.title(f'Generated Fluid Fraction, Epoch = {epoch}')
                     plt.colorbar()
                     plt.savefig(os.path.join(results_dir, f'generated-fluid-fraction-{epoch}.png'))
-                    wandb.log({"generated_fluid_fraction": wandb.Image(os.path.join(results_dir, f'generated-fluid-fraction-{epoch}.png'))}, step = epoch)
+                    log_train_image("generated_fluid_fraction", os.path.join(results_dir, f'generated-fluid-fraction-{epoch}.png'), step=epoch)
 
                     plt.clf()
                     plt.figure(dpi = 300)
@@ -229,7 +229,7 @@ def pretrain_encoder(results_dir, train_dataset, dev_dataset, test_dataset, conf
                     plt.colorbar()
                     plt.savefig(os.path.join(results_dir, f'generated-binarized-fluid-fraction-{epoch}.png'))
                     plt.clf()
-                    wandb.log({"generated_binarized_fluid_fraction": wandb.Image(os.path.join(results_dir, f'generated-binarized-fluid-fraction-{epoch}.png'))}, step = epoch)
+                    log_train_image("generated_binarized_fluid_fraction", os.path.join(results_dir, f'generated-binarized-fluid-fraction-{epoch}.png'), step=epoch)
                     plt.clf()
                     plt.figure(dpi = 300)
                     frame_tick()
@@ -238,7 +238,7 @@ def pretrain_encoder(results_dir, train_dataset, dev_dataset, test_dataset, conf
                     plt.title(f'High Resolution GT Fluid Fraction, Epoch = {epoch}')
                     plt.colorbar()
                     plt.savefig(os.path.join(results_dir, f'hr-sample-fluid-fraction-{epoch}.png'))
-                    wandb.log({"high_res_gt_fluid_fraction": wandb.Image(os.path.join(results_dir, f'hr-sample-fluid-fraction-{epoch}.png'))}, step = epoch)
+                    log_train_image("high_res_gt_fluid_fraction", os.path.join(results_dir, f'hr-sample-fluid-fraction-{epoch}.png'), step=epoch)
                     plt.clf()
                     plt.figure(dpi = 300)
                     frame_tick()
@@ -246,7 +246,7 @@ def pretrain_encoder(results_dir, train_dataset, dev_dataset, test_dataset, conf
                     plt.title(f'Low Resolution Downscaled GT Fluid Fraction, Epoch = {epoch}')
                     plt.colorbar()
                     plt.savefig(os.path.join(results_dir, f'lr-downsampled-fluid-fraction-{epoch}.png'))
-                    wandb.log({"low_res_gt_fluid_fraction": wandb.Image(os.path.join(results_dir, f'lr-downsampled-fluid-fraction-{epoch}.png'))}, step = epoch)
+                    log_train_image("low_res_gt_fluid_fraction", os.path.join(results_dir, f'lr-downsampled-fluid-fraction-{epoch}.png'), step=epoch)
                     plt.clf()
                     plt.close('all')
                     plt.figure(dpi= 300)
@@ -257,7 +257,7 @@ def pretrain_encoder(results_dir, train_dataset, dev_dataset, test_dataset, conf
                     plt.colorbar()
                     plt.savefig(os.path.join(results_dir, f'overlaid-generated-fluid-fraction-{epoch}.png'))
                     plt.clf()
-                    wandb.log({"overlaid_generated_fluid_fraction": wandb.Image(os.path.join(results_dir, f'overlaid-generated-fluid-fraction-{epoch}.png'))}, step = epoch)
+                    log_train_image("overlaid_generated_fluid_fraction", os.path.join(results_dir, f'overlaid-generated-fluid-fraction-{epoch}.png'), step=epoch)
                     plt.figure(dpi= 300)
                     frame_tick()
                     plt.imshow((train_dataset.unscale_data(hr[0].cpu(), input_type = 'hr')[1]).T, origin = 'lower', cmap = 'gray', vmin = 0, vmax = 1, alpha = 0.5)
@@ -265,7 +265,7 @@ def pretrain_encoder(results_dir, train_dataset, dev_dataset, test_dataset, conf
                     plt.title(f'Overlaid GT Sample and Fluid Fraction, Epoch = {epoch}')
                     plt.colorbar()
                     plt.savefig(os.path.join(results_dir, f'overlaid-gt-fluid-fraction-{epoch}.png'))
-                    wandb.log({"overlaid_gt_fluid_fraction": wandb.Image(os.path.join(results_dir, f'overlaid-gt-fluid-fraction-{epoch}.png'))}, step = epoch)
+                    log_train_image("overlaid_gt_fluid_fraction", os.path.join(results_dir, f'overlaid-gt-fluid-fraction-{epoch}.png'), step=epoch)
 
 
                 plt.clf()
@@ -345,7 +345,7 @@ def pretrain_encoder(results_dir, train_dataset, dev_dataset, test_dataset, conf
                 plt.title(f'Test, High Resolution GT, Epoch = {epoch}')
                 plt.colorbar()
                 plt.savefig(os.path.join(results_dir, f'testhr-sample-{epoch}.png'))
-                wandb.log({"test_high_res_gt": wandb.Image(os.path.join(results_dir, f'hr-sample-{epoch}.png'))}, step = epoch)
+                log_train_image("test_high_res_gt", os.path.join(results_dir, f'hr-sample-{epoch}.png'), step=epoch)
                 plt.clf()
 
                 plt.figure(dpi = 300)
@@ -355,7 +355,7 @@ def pretrain_encoder(results_dir, train_dataset, dev_dataset, test_dataset, conf
                 plt.colorbar()
 
                 plt.savefig(os.path.join(results_dir, f'testlr-downsampled-{epoch}.png'))
-                wandb.log({"test_low_res_gt": wandb.Image(os.path.join(results_dir, f'testlr-downsampled-{epoch}.png'))}, step = epoch)
+                log_train_image("test_low_res_gt", os.path.join(results_dir, f'testlr-downsampled-{epoch}.png'), step=epoch)
 
                 plt.clf()
                 plt.figure(dpi = 300)
@@ -364,7 +364,7 @@ def pretrain_encoder(results_dir, train_dataset, dev_dataset, test_dataset, conf
                 plt.title(f'Test, Generated HR Sample, Epoch = {epoch}')
                 plt.colorbar()
                 plt.savefig(os.path.join(results_dir, f'testgenerated-sample-{epoch}.png'))
-                wandb.log({"test_generated_hr": wandb.Image(os.path.join(results_dir, f'testgenerated-sample-{epoch}.png'))}, step = epoch)
+                log_train_image("test_generated_hr", os.path.join(results_dir, f'testgenerated-sample-{epoch}.png'), step=epoch)
                 plt.clf()
                 plt.close('all')
 
@@ -376,7 +376,7 @@ def pretrain_encoder(results_dir, train_dataset, dev_dataset, test_dataset, conf
                     plt.title(f'Generated Fluid Fraction, Epoch = {epoch}')
                     plt.colorbar()
                     plt.savefig(os.path.join(results_dir, f'test_generated-fluid-fraction-{epoch}.png'))
-                    wandb.log({"test_generated_fluid_fraction": wandb.Image(os.path.join(results_dir, f'test_generated-fluid-fraction-{epoch}.png'))}, step = epoch)
+                    log_train_image("test_generated_fluid_fraction", os.path.join(results_dir, f'test_generated-fluid-fraction-{epoch}.png'), step=epoch)
                     plt.clf()
                     plt.figure(dpi = 300)
                     frame_tick()
@@ -385,7 +385,7 @@ def pretrain_encoder(results_dir, train_dataset, dev_dataset, test_dataset, conf
                     plt.colorbar()
                     plt.savefig(os.path.join(results_dir, f'test_generated-binarized-fluid-fraction-{epoch}.png'))
                     plt.clf()
-                    wandb.log({"test_generated_fluid_fraction": wandb.Image(os.path.join(results_dir, f'test_generated-binarized-fluid-fraction-{epoch}.png'))}, step = epoch)
+                    log_train_image("test_generated_fluid_fraction", os.path.join(results_dir, f'test_generated-binarized-fluid-fraction-{epoch}.png'), step=epoch)
                     plt.clf()
                     plt.figure(dpi = 300)
                     frame_tick()
@@ -395,7 +395,7 @@ def pretrain_encoder(results_dir, train_dataset, dev_dataset, test_dataset, conf
                     plt.title(f'High Resolution GT Fluid Fraction, Epoch = {epoch}')
                     plt.colorbar()
                     plt.savefig(os.path.join(results_dir, f'test_hr-sample-fluid-fraction-{epoch}.png'))
-                    wandb.log({"test_high_res_gt_fluid_fraction": wandb.Image(os.path.join(results_dir, f'test_hr-sample-fluid-fraction-{epoch}.png'))}, step = epoch)
+                    log_train_image("test_high_res_gt_fluid_fraction", os.path.join(results_dir, f'test_hr-sample-fluid-fraction-{epoch}.png'), step=epoch)
                     plt.clf()
                     plt.figure(dpi = 300)
                     frame_tick()
@@ -403,7 +403,7 @@ def pretrain_encoder(results_dir, train_dataset, dev_dataset, test_dataset, conf
                     plt.title(f'Low Resolution Downscaled GT Fluid Fraction, Epoch = {epoch}')
                     plt.colorbar()
                     plt.savefig(os.path.join(results_dir, f'test_lr-downsampled-fluid-fraction-{epoch}.png'))
-                    wandb.log({"test_low_res_gt_fluid_fraction": wandb.Image(os.path.join(results_dir, f'test_lr-downsampled-fluid-fraction-{epoch}.png'))}, step = epoch)
+                    log_train_image("test_low_res_gt_fluid_fraction", os.path.join(results_dir, f'test_lr-downsampled-fluid-fraction-{epoch}.png'), step=epoch)
                     plt.clf()
                     plt.close('all')
                     plt.figure(dpi= 300)
@@ -414,7 +414,7 @@ def pretrain_encoder(results_dir, train_dataset, dev_dataset, test_dataset, conf
                     plt.colorbar()
                     plt.savefig(os.path.join(results_dir, f'test_overlaid-generated-fluid-fraction-{epoch}.png'))
                     plt.clf()
-                    wandb.log({"test_overlaid_generated_fluid_fraction": wandb.Image(os.path.join(results_dir, f'test_overlaid-generated-fluid-fraction-{epoch}.png'))}, step = epoch)
+                    log_train_image("test_overlaid_generated_fluid_fraction", os.path.join(results_dir, f'test_overlaid-generated-fluid-fraction-{epoch}.png'), step=epoch)
                     plt.figure(dpi= 300)
                     frame_tick()
                     plt.imshow((train_dataset.unscale_data(hr[0].cpu(), input_type = 'hr')[1]).T, origin = 'lower', cmap = 'gray', vmin = 0, vmax = 1, alpha = 0.5)
@@ -422,7 +422,7 @@ def pretrain_encoder(results_dir, train_dataset, dev_dataset, test_dataset, conf
                     plt.title(f'Overlaid GT Sample and Fluid Fraction, Epoch = {epoch}')
                     plt.colorbar()
                     plt.savefig(os.path.join(results_dir, f'test_overlaid-gt-fluid-fraction-{epoch}.png'))
-                    wandb.log({"test_overlaid_gt_fluid_fraction": wandb.Image(os.path.join(results_dir, f'test_overlaid-gt-fluid-fraction-{epoch}.png'))}, step = epoch)
+                    log_train_image("test_overlaid_gt_fluid_fraction", os.path.join(results_dir, f'test_overlaid-gt-fluid-fraction-{epoch}.png'), step=epoch)
 
         print('Test_Loss:{:.6f}'.format(testrunning_loss))
         scheduler.step()

@@ -115,6 +115,28 @@ def make_run_name(model_type: str, suffix: str = "") -> str:
     return name
 
 
+def train_images_enabled() -> bool:
+    """Whether training loops upload their per-epoch progress images to W&B. OFF by default.
+
+    The DiffusionSR, encoder, LDM and VAE loops logged ~20 PNGs every epoch or two (samples, GT, LR,
+    fluid-fraction overlays): ~6-7k files per 300-epoch run, ~66 GB of W&B storage across the project
+    (audit 2026-11-30), never read after training. Evaluation images (eval artifacts: overlay.png,
+    GIFs) are unaffected. Set WANDB_TRAIN_IMAGES=1 to turn the training images back on.
+    """
+    return os.getenv('WANDB_TRAIN_IMAGES', '0').strip().lower() in ('1', 'true', 'yes')
+
+
+def log_train_image(key, path, step=None) -> None:
+    """wandb.log({key: wandb.Image(path)}, step=step) for a training-progress image, only when
+    train_images_enabled(). The local PNG (if the caller saved one) is left alone."""
+    if not train_images_enabled():
+        return
+    import wandb
+    if wandb.run is None:
+        return
+    wandb.log({key: wandb.Image(path)}, step=step)
+
+
 def sync_checkpoint_file(path, base_path) -> None:
     """Mirror a checkpoint into the current W&B run's Files tab, OVERWRITING the previous copy.
 
