@@ -62,6 +62,11 @@ EOF
 EVJ=$(sbatch --parsable --array=0-$((N - 1)) --time=1-00:00:00 \
       --export=ALL,EVAL_TSV="$SNAP_TSV",SI_SCHED_TAG=snap slurm/si_multi/02_eval.sh)
 echo "submitted snapshot evals $EVJ"
+# Notebook 26 twice: early, once the fast SI / FM evals are done (DDPM rows still missing), and after all of them.
+FAST=$(awk -F'\t' 'NR > 1 && $6 != "ddpm" {printf ":'"$EVJ"'_%d", NR - 2}' "$SNAP_TSV")
+NB1=$(sbatch --parsable --dependency=afterany${FAST} slurm/si_multi/run_nb26.sh)
+NB2=$(sbatch --parsable --dependency=afterany:"$EVJ" slurm/si_multi/run_nb26.sh)
+echo "notebook 26 runs: $NB1 (after the SI/FM evals), $NB2 (after all)"
 REL=$(sbatch --parsable -J simulti_release -p batch --exclude=trace09 -c 1 --mem=1G -t 00:10:00 \
       -o logs/si_multi/release_%j.log --dependency=afterany:"$EVJ" \
       --wrap "for j in $RELEASE_JOBS; do scontrol release \$j && echo released \$j; done")
