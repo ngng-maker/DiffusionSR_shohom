@@ -28,7 +28,8 @@ export SI_WANDB_GROUP=si_multi
 
 # Slurm caps array indices at MaxArraySize-1 (1000 on TRACE): submit.sh passes IDX_OFFSET for rows >= 1000.
 RIDX=$((SLURM_ARRAY_TASK_ID + ${IDX_OFFSET:-0}))
-ROW=$(awk -F'\t' -v i=$((RIDX + 2)) 'NR == i' slurm/si_multi/eval.tsv)
+# EVAL_TSV: another table with the same columns (slurm/si_multi/snapshot.sh writes eval_snap.tsv).
+ROW=$(awk -F'\t' -v i=$((RIDX + 2)) 'NR == i' "${EVAL_TSV:-slurm/si_multi/eval.tsv}")
 IFS=$'\t' read -r NAME CFG MODEL ENC DATA SOLVER EPS NSTEPS K WEIGHTS OUT EXTRA PHASE PREDS <<< "$ROW"
 [ -n "$NAME" ] || { echo "no row for index $RIDX"; exit 1; }
 PREDS=${PREDS:-full}
