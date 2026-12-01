@@ -1,0 +1,89 @@
+"""
+Ablation v3 INTERIM evaluation (2026-11-30, for results needed by 2026-12-03, before training finishes).
+
+Freezes each model's current bestmodel_saved.pth into diffusionsr/runs/ablation_v3_interim/<name>/ (training keeps
+overwriting the original) and writes slurm/ablation_v3/eval_interim.tsv: the eval.tsv rows of those models, pointed
+at the snapshots and at eval_results/ablation_v3_interim. Submit with
+
+    TSV=slurm/ablation_v3/eval_interim.tsv \
+    EVAL_ARGS="--frame_stride 8 --frames_per_batch 8 --save_predictions q16 --partial_current_frame --no_upload" \
+    sbatch --array=0-<n-1>%20 slurm/ablation_v3/02_eval.sh
+
+Every 8th test frame (~513 of 4,100, every P-V condition), K = 10, the final evals' samplers. Models below
+MIN_EPOCHS and the LR-conditioned arms (started 2026-11-27) are left out. snapshot.json in each snapshot records the
+epoch reached and the best checkpoint's epoch, so the notebook can show how far each model had trained.
+
+    python scripts/make_ablation_v3_interim.py            # on TRACE, from the repo root
+"""
+import csv
+import json
+import os
+import shutil
+
+import torch
+
+MIN_EPOCHS = 135
+RUNS = 'diffusionsr/runs/ablation_v3'
+SNAP = 'diffusionsr/runs/ablation_v3_interim'
+OUT = 'eval_results/ablation_v3_interim'
+SRC_TSV, DST_TSV = 'slurm/ablation_v3/eval.tsv', 'slurm/ablation_v3/eval_interim.tsv'
+
+
+def lines(p):
+    return [float(x) for x in open(p).read().split()] if os.path.exists(p) else []
+
+
+def snapshot(name):
+    src, dst = os.path.join(RUNS, name), os.path.join(SNAP, name)
+    os.makedirs(dst, exist_ok=True)
+    for attempt in range(3):                 # training may be rewriting bestmodel_saved.pth right now
+        tmp = os.path.join(dst, 'bestmodel_saved.pth.tmp')
+        shutil.copy2(os.path.join(src, 'bestmodel_saved.pth'), tmp)
+        try:
+            torch.load(tmp, map_location='cpu', weights_only=False)
+        except Exception as e:
+            print(f'  {name}: copy {attempt} unreadable ({str(e)[:80]}), retrying')
+            continue
+        os.replace(tmp, os.path.join(dst, 'bestmodel_saved.pth'))
+        break
+    else:
+        raise RuntimeError(f'{name}: could not snapshot a readable bestmodel_saved.pth')
+    for f in ('configuration.yml', 'information.txt'):
+        if os.path.exists(os.path.join(src, f)):
+            shutil.copy2(os.path.join(src, f), dst)
+    val = lines(os.path.join(src, 'validation_loss_epoch.txt'))
+    info = dict(name=name, epochs_trained=len(lines(os.path.join(src, 'loss_epoch.txt'))),
+                best_epoch=(int(min(range(len(val)), key=val.__getitem__)) + 1) if val else None,
+                best_val_loss=min(val) if val else None)
+    json.dump(info, open(os.path.join(dst, 'snapshot.json'), 'w'), indent=1)
+    return info
+
+
+def main():
+    rows = list(csv.reader(open(SRC_TSV), delimiter='\t'))
+    header, body = rows[0], rows[1:]
+    keep, info = [], []
+    for r in body:
+        name, model_dir, phase = r[0], r[2], r[12]
+        if phase != '3' or 'lrcond' in name or model_dir == '-':
+            continue
+        n = len(lines(os.path.join(RUNS, name, 'loss_epoch.txt')))
+        if n < MIN_EPOCHS or not os.path.exists(os.path.join(RUNS, name, 'bestmodel_saved.pth')):
+            print(f'skip {name}: {n} epochs')
+            continue
+        s = snapshot(name)
+        info.append(s)
+        r = list(r)
+        r[2] = os.path.abspath(os.path.join(SNAP, name))
+        r[10] = os.path.abspath(OUT)
+        keep.append(r)
+        print(f'{name}: {s["epochs_trained"]} epochs, best at {s["best_epoch"]}')
+    with open(DST_TSV, 'w', newline='\n') as fh:
+        fh.write('\t'.join(header) + '\n')
+        fh.writelines('\t'.join(r) + '\n' for r in keep)
+    json.dump(info, open(os.path.join(SNAP, 'snapshots.json'), 'w'), indent=1)
+    print(f'{len(keep)} interim evals -> {DST_TSV}')
+
+
+if __name__ == '__main__':
+    main()

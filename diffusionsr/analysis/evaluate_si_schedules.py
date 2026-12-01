@@ -39,6 +39,35 @@ from diffusionsr.analysis.evaluate_coupled import _px_um, compute_metrics, save_
 from diffusionsr.analysis.si_solvers import SDE_SOLVERS, SOLVERS
 
 
+class StridedDataset(torch.utils.data.Dataset):
+    """Every `stride`-th frame of a test dataset (0, stride, 2*stride, ...), for interim evals.
+
+    Unlike --max_frames (the first N frames, i.e. only the first simulations), a stride keeps every (P, V)
+    condition. Per-frame lists of the wrapped dataset (lr_paths, hr_paths, ...) are strided the same way, so
+    frame_info, P-V maps and GIFs index the subset consistently; every other attribute is the wrapped one's."""
+
+    def __init__(self, ds, stride: int):
+        self.ds, self.stride = ds, int(stride)
+        self.idx = list(range(0, len(ds), self.stride))
+
+    def __len__(self):
+        return len(self.idx)
+
+    def __getitem__(self, i):
+        return self.ds[self.idx[i]]
+
+    def __getattr__(self, name):            # only called for attributes not found on the wrapper
+        ds = self.__dict__['ds']
+        v = getattr(ds, name)
+        if isinstance(v, (list, tuple, np.ndarray)) and len(v) == len(ds):
+            return [v[j] for j in self.__dict__['idx']]
+        return v
+
+
+def maybe_stride(test_ds, args):
+    return StridedDataset(test_ds, args.frame_stride) if getattr(args, 'frame_stride', 1) > 1 else test_ds
+
+
 def eps_tag(eps: float) -> str:
     """0.05 -> 'eps0p05'; filesystem- and W&B-safe."""
     return 'eps' + f'{eps:g}'.replace('.', 'p')
@@ -113,6 +142,8 @@ def sample_resumable(model, test_ds, args, device, cur: slice | None = None):
     prog = json.load(open(prog_path)) if os.path.exists(prog_path) else {}
     sig = dict(N=N, K=K, solver=args.solver, eps=args.eps, n_steps=args.n_steps, seed=args.seed,
                frames_per_batch=args.frames_per_batch, weights=args.weights)
+    if getattr(args, 'frame_stride', 1) > 1:     # absent for full evals, so their existing partial/ still resumes
+        sig['frame_stride'] = args.frame_stride
     if cur is not None:
         sig['channels'] = [cur.start, cur.stop]     # absent for all-channel partials, so their sig is unchanged
     if prog and prog.get('sig') != sig:
@@ -305,6 +336,7 @@ def run_extras_existing(args, json_path, npz_path):
     cfg = yaml.safe_load(open(args.config))
     device = args.device if torch.cuda.is_available() else 'cpu'
     model, test_ds, field_names = build_model(args, cfg, device)
+    test_ds = maybe_stride(test_ds, args)
     results = json.load(open(json_path))
     from diffusionsr.analysis.eval_extras import load_predictions
     d = load_predictions(npz_path)
@@ -373,6 +405,8 @@ def main():
     ap.add_argument('--partial_current_frame', action='store_true',
                     help='keep only frame t of n_steps-stacked outputs in partial/ (5x less temporary disk)')
     ap.add_argument('--max_frames', type=int, default=None, help='smoke runs only: first N test frames')
+    ap.add_argument('--frame_stride', type=int, default=1,
+                    help='score every Nth test frame (interim evals; keeps every P-V condition). 1 = all frames')
     ap.add_argument('--no_upload', action='store_true')
     ap.add_argument('--run_tag', default=os.getenv('SI_SCHED_TAG', 'v1'))
     ap.add_argument('--device', default='cuda')
@@ -409,6 +443,7 @@ def main():
         cfg = yaml.safe_load(open(args.config))
         device = args.device if torch.cuda.is_available() else 'cpu'
         model, test_ds, field_names = build_model(args, cfg, device)
+        test_ds = maybe_stride(test_ds, args)
         from diffusionsr.analysis.eval_extras import current_frame, save_predictions, to_current_frame
         cur = current_frame(cfg.get('n_steps', 1), len(field_names)) if args.partial_current_frame else None
         preds, gts, ulrs, nfe, wall = sample_resumable(model, test_ds, args, device, cur=cur)
@@ -427,6 +462,7 @@ def main():
                        sigma=float(cfg.get('si_sigma', 0.0)), solver=args.solver, eps=args.eps,
                        n_steps=args.n_steps, nfe_per_sample=float(nfe), wall_clock_s=float(wall),
                        weights=args.weights, seed=args.seed, hr_px_um=px_um, field_names=list(field_names),
+                       frame_stride=int(args.frame_stride),
                        model_kind=cfg.get('model_kind', 'si_scheduled'), plot_frame_idx=int(args.plot_frame_idx),
                        fm_source=cfg.get('fm_source'), n_steps_history=int(cfg.get('n_steps', 1)),
                        history=cfg.get('history', 'legacy'))
