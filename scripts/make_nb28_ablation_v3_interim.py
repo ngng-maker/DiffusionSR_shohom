@@ -81,7 +81,8 @@ for p in sorted(RESULTS.glob('*/*_results.json')):
     sn = SNAP / r['train_name'] / 'snapshot.json'
     sn = json.load(open(sn)) if sn.exists() else {}
     row = dict(name=r['train_name'][5:], **parse(r['train_name']),
-               epochs=sn.get('epochs_trained'), best_epoch=sn.get('best_epoch'),
+               epochs=sn.get('epochs_trained'), best_epoch=sn.get('best_epoch'), min_val_epoch=sn.get('min_val_epoch'),
+               val_gap_pct=sn.get('ckpt_val_gap_pct'),
                T_MAE=r.get('MAE_temperature', r['MAE_mean']),
                T_MAE_ens=r.get('MAE_ensemble_mean_temperature', r['MAE_ensemble_mean']),
                depth_um=sub.get('MP_MAE_subpx_mean', r['depth_mae_um']),
@@ -102,15 +103,24 @@ print('Encoder-alone rows:', int((df.kind == 'Encoder alone').sum()), '(the othe
 md(r"""
 ## 1 - Which checkpoint was scored
 
-Epochs trained when the snapshot was taken (target 600) and the epoch of the best validation loss (the weights
-scored). Models are at different stages, so small differences between them are not conclusive.
+Epochs trained when the snapshot was taken (target 600) and the epoch of the weights scored (`best_epoch`).
+Models are at different stages, so small differences between them are not conclusive.
+
+**Checkpoint caveat (found 2026-12-02, fixed in 317e90f).** An old image-logging helper rewrote `ckpt.pth` without
+the best validation loss, so a job preempted at the wrong moment resumed with best-tracking reset and the next epoch
+replaced `bestmodel_saved.pth`. For some models the weights scored are therefore not the lowest-validation epoch
+(`min_val_epoch`); `val_gap_pct` is how much higher their validation loss is. Most gaps are within the epoch-to-epoch
+noise of the validation loss (about ±8 %); gaps above 8 % are in red.
 """)
 
 code(r"""
-ck = df[df.kind != 'Encoder alone'][['kind', 'cond', 'field', 'norm', 'width', 'seed', 'epochs', 'best_epoch']]
+ck = df[df.kind != 'Encoder alone'][['kind', 'cond', 'field', 'norm', 'width', 'seed', 'epochs', 'best_epoch',
+                                     'min_val_epoch', 'val_gap_pct']]
 display(ck.sort_values(['kind', 'cond', 'field', 'norm', 'width', 'seed']).style.format(
-    {'width': lambda v: '' if pd.isna(v) else f'{v:.0f}', 'epochs': '{:.0f}', 'best_epoch': '{:.0f}'})
-    .background_gradient(subset=['epochs'], cmap='Greens', vmin=100, vmax=600))
+    {'width': lambda v: '' if pd.isna(v) else f'{v:.0f}', 'epochs': '{:.0f}', 'best_epoch': '{:.0f}',
+     'min_val_epoch': '{:.0f}', 'val_gap_pct': '{:+.1f}'}, na_rep='')
+    .background_gradient(subset=['epochs'], cmap='Greens', vmin=100, vmax=600)
+    .map(lambda v: 'color: #c0392b; font-weight: bold' if pd.notna(v) and v > 8 else '', subset=['val_gap_pct']))
 print(f"median epochs {ck.epochs.median():.0f}; range {ck.epochs.min():.0f}-{ck.epochs.max():.0f} of 600")
 """)
 
@@ -465,7 +475,9 @@ These read the numbers above; check them against the executed tables.
    and an uncertainty estimate.
 6. **The ensembles are over-confident.** SSR 0.46–0.75 and depth ±2σ coverage 0.55–0.73 (ideal 1 and 0.95).
 
-**Caveats.** Interim checkpoints at 135–600 of 600 epochs (section 1); every 8th test frame; one seed for most arms;
+**Caveats.** Interim checkpoints at 135–600 of 600 epochs (section 1); for some models the weights scored are not the
+lowest-validation epoch (resume bug, fixed in 317e90f; worst: FM enc temp/gstd seed 1, +27 % validation loss, and
+FM enc temp/gstd, +9 %); every 8th test frame; one seed for most arms;
 temperature metrics only (multi models also predict the liquid-label SDF); physics metrics assume 10 µm per HR pixel.
 """)
 

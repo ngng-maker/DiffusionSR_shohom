@@ -55,9 +55,16 @@ def snapshot(name):
         if os.path.exists(os.path.join(src, f)):
             shutil.copy2(os.path.join(src, f), dst)
     val = lines(os.path.join(src, 'validation_loss_epoch.txt'))
+    # best_epoch / best_val_loss = the checkpoint actually scored (from bestmodel_saved.pth). Before 317e90f a
+    # resume could reset best tracking, so it is not always the epoch of min(val): min_val_* records that one.
+    b = torch.load(os.path.join(dst, 'bestmodel_saved.pth'), map_location='cpu', weights_only=False)
+    ck_val = float(b[4]) if len(b) > 4 else None
     info = dict(name=name, epochs_trained=len(lines(os.path.join(src, 'loss_epoch.txt'))),
-                best_epoch=(int(min(range(len(val)), key=val.__getitem__)) + 1) if val else None,
-                best_val_loss=min(val) if val else None)
+                best_epoch=int(b[2]) + 1, best_val_loss=ck_val,
+                min_val_epoch=(int(min(range(len(val)), key=val.__getitem__)) + 1) if val else None,
+                min_val_loss=min(val) if val else None)
+    info['ckpt_val_gap_pct'] = (100 * (ck_val / info['min_val_loss'] - 1)
+                                if ck_val is not None and info['min_val_loss'] else None)
     json.dump(info, open(os.path.join(dst, 'snapshot.json'), 'w'), indent=1)
     return info
 
