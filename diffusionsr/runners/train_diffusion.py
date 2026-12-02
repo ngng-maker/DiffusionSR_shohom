@@ -475,19 +475,16 @@ class DiffusionModel():
             dataset = self.train_dataset
         elif split == 'validation':
             dataset = self.dev_dataset
-        states = [
-            self.model.state_dict(),
-            self.optimizer.state_dict(),
-            epoch,
-            step,
-        ]
         try:
             temp_idx = dataset.field_names.index(plotting_field)
         except ValueError:
             temp_idx = 0
             plotting_field = dataset.field_names[0]
 
-        torch.save(states, os.path.join(self.results_folder, "ckpt.pth"))
+        # This used to also write ckpt.pth as [model, optimizer, epoch, step], WITHOUT best_val_loss, right after
+        # the training loop's own 5-entry checkpoint on every even epoch. A job preempted after such an epoch
+        # resumed with best_val_loss = inf and overwrote bestmodel_saved.pth with the next epoch, however bad
+        # (ablation v3, 2026-12-02: 10 of 36 runs lost their best checkpoint). The loop saves ckpt.pth itself.
         plt.imshow(dataset.unscale_data(all_images.numpy(
         )[-1, 0], input_type='hr')[temp_idx].T, origin='lower', cmap='jet', vmin=293, vmax=5000)
 
@@ -762,9 +759,21 @@ class DiffusionModel():
         unaveraged_test_losses = []
         best_val_loss = float('inf')
         if restart:
-            # Restore best_val_loss so best-model tracking is not reset.
+            # Restore best_val_loss so best-model tracking is not reset. Take the lower of the checkpoint's value
+            # and the one stored in bestmodel_saved.pth, so the best model on disk is only ever replaced by a
+            # better one: older code (DiffusionModel.save) wrote 4-entry checkpoints without the value.
             if len(checkpoint) > 4:
-                best_val_loss = checkpoint[4]
+                best_val_loss = float(checkpoint[4])
+            best_path = os.path.join(self.restart_dir, 'bestmodel_saved.pth')
+            if os.path.exists(best_path):
+                try:
+                    best_ckpt = torch.load(best_path, map_location='cpu', weights_only=False)
+                    if len(best_ckpt) > 4:
+                        best_val_loss = min(best_val_loss, float(best_ckpt[4]))
+                    del best_ckpt
+                except Exception as e:   # unreadable best file: keep the checkpoint's value
+                    print(f'bestmodel_saved.pth unreadable ({e}); best_val_loss from ckpt.pth only')
+            print(f'Resuming at epoch {self.start_epoch} with best_val_loss {best_val_loss}')
             # Restore loss history so .txt files accumulate all epochs, not just post-restart.
             _lf = os.path.join(self.results_folder, self.save_prefix + "loss_epoch.txt")
             if os.path.exists(_lf):
