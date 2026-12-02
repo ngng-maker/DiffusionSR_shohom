@@ -180,7 +180,8 @@ def build_ablation_model(args, cfg, device):
     if kind == 'abl_ldm':
         from diffusionsr.runners.train_ldm import LDMModel
         m = LDMModel(vae_folder=cfg['vae_results_dir'], latent_unet_dim=cfg.get('latent_unet_dim'),
-                     latent_unet_mults=tuple(cfg.get('latent_unet_mults') or (1,)), **common)
+                     latent_unet_mults=tuple(cfg.get('latent_unet_mults') or (1,)),
+                     latent_cond=cfg.get('latent_cond', 'add'), **common)
     elif kind == 'abl_fm':
         from diffusionsr.runners.train_flow_matching import FlowMatchingModel
         m = FlowMatchingModel(enc_output=False, fm_timescale=float(cfg.get('fm_timescale', 1000)), **common)

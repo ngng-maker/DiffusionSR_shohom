@@ -152,11 +152,18 @@ class LDMModel(DiffusionModel):
       - U-Net channel count = LATENT_CH (4), image_size = HR_size // 4.
     """
 
-    def __init__(self, vae_folder, *args, latent_unet_dim=None, latent_unet_mults=(1,), **kwargs):
+    def __init__(self, vae_folder, *args, latent_unet_dim=None, latent_unet_mults=(1,), latent_cond='add', **kwargs):
         # Latent U-Net width/levels. None/(1,) = the original ablation-v2 size (dim = latent side, ~73k params).
         # Only single-level mults are safe at 15x15: a stride-2 downsample gives 8x8, which upsamples to 16x16.
         self.latent_unet_dim = latent_unet_dim
         self.latent_unet_mults = tuple(latent_unet_mults)
+        # How z_e enters the latent U-Net (ignored when unconditional):
+        #   'add'    (every run before 2026-12-02): init_conv maps z_t to only 4 channels and z_e is added there, so
+        #            the network sees z_t + z_e and cannot separate them. Ablation v3 diagnostics: the U-Net then
+        #            ignores z_e (no better than unconditional at high t) at every width.
+        #   'concat' cat([z_t, z_e]) -> init_conv to the full U-Net width (the U-Net's 'explicit' mode).
+        assert latent_cond in ('add', 'concat'), latent_cond
+        self.latent_cond = latent_cond
         # Override channel count and U-Net dim to match latent space dimensions
         # (set before super().__init__() builds the U-Net)
         kwargs['channels_override'] = LATENT_CH
@@ -200,14 +207,18 @@ class LDMModel(DiffusionModel):
         if self.latent_unet_dim is not None:
             unet_dim = int(self.latent_unet_dim)
             assert unet_dim % 2 == 0, 'latent_unet_dim must be even'
+        if self.latent_cond == 'concat' and self.conditioning != 'none':
+            # encoder_flag=False: init_conv takes 2 * LATENT_CH channels (z_t and z_e), whatever produced z_e
+            unet_kw = dict(init_dim=unet_dim, encoder_flag=False, conditioning='explicit')
+        else:
+            # implicit conditioning adds the 4-channel latent after the first conv
+            unet_kw = dict(init_dim=LATENT_CH, encoder_flag=self.encoding, conditioning=self.conditioning)
         self.model = Unet(
             dim=unet_dim,
             channels=LATENT_CH,
-            init_dim=LATENT_CH,  # implicit conditioning adds the 4-channel latent after the first conv
-            encoder_flag=self.encoding,
             dim_mults=self.latent_unet_mults,
-            conditioning=self.conditioning,
             out_dim=LATENT_CH,
+            **unet_kw,
         ).to(self.device)
 
     # ── Overrides for latent-space operation ──────────────────────────────────

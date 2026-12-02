@@ -159,6 +159,7 @@ seed = int(getattr(new_config, 'seed', 0))
 encoder_normalize = getattr(new_config, 'encoder_normalize', None)
 latent_unet_dim = getattr(new_config, 'latent_unet_dim', None)
 latent_unet_mults = tuple(getattr(new_config, 'latent_unet_mults', None) or (1,))
+latent_cond = str(getattr(new_config, 'latent_cond', 'add'))   # LDM: how z_e enters the latent U-Net (LDMModel)
 
 # 'consecutive' history (frames t-(n-1)..t of the same simulation) for n_steps > 1; 'legacy' = earlier runs.
 history = str(getattr(new_config, 'history', 'legacy'))
@@ -501,6 +502,7 @@ if modeltype == 'ldm':
         seed=seed,
         latent_unet_dim=latent_unet_dim,
         latent_unet_mults=latent_unet_mults,
+        latent_cond=latent_cond,
     )
     # Offset DDPM W&B step counter by the number of VAE epochs so the two
     # training phases don't overlap on the same x-axis.
