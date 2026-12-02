@@ -6,8 +6,11 @@ overwriting the original) and writes slurm/ablation_v3/eval_interim.tsv: the eva
 at the snapshots and at eval_results/ablation_v3_interim. Submit with
 
     TSV=slurm/ablation_v3/eval_interim.tsv \
-    EVAL_ARGS="--frame_stride 8 --frames_per_batch 8 --save_predictions q16 --partial_current_frame --no_upload" \
+    EVAL_ARGS="--frame_stride 8 --frames_per_batch 8 --save_predictions q16 --no_upload" \
     sbatch --array=0-<n-1>%20 slurm/ablation_v3/02_eval.sh
+
+Do NOT add --partial_current_frame: ablation_adapter already returns frame t only, so slicing frame t again leaves
+0 channels ("0 prediction channels" from to_current_frame, after all the sampling is done).
 
 Every 8th test frame (~513 of 4,100, every P-V condition), K = 10, the final evals' samplers. Models below
 MIN_EPOCHS and the LR-conditioned arms (started 2026-11-27) are left out. snapshot.json in each snapshot records the
