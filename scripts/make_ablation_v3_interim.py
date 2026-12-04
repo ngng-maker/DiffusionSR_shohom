@@ -17,7 +17,14 @@ MIN_EPOCHS and the LR-conditioned arms (started 2026-11-27) are left out. snapsh
 epoch reached and the best checkpoint's epoch, so the notebook can show how far each model had trained.
 
     python scripts/make_ablation_v3_interim.py            # on TRACE, from the repo root
+
+Later snapshots of chosen models only (2026-12-03: the retrained concat-conditioned LDMs, at ~60-75 epochs):
+
+    python scripts/make_ablation_v3_interim.py --only abl3_ldmcat_enc_temp_std ... --min_epochs 0 --dst_tsv slurm/ablation_v3/eval_interim_ldmcat.tsv
+
+--only also admits lrcond arms; snapshots.json is merged by name, so earlier snapshots stay listed.
 """
+import argparse
 import csv
 import json
 import os
@@ -70,15 +77,27 @@ def snapshot(name):
 
 
 def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--only', nargs='+', help='snapshot just these models (lrcond allowed)')
+    ap.add_argument('--min_epochs', type=int, default=MIN_EPOCHS)
+    ap.add_argument('--dst_tsv', default=DST_TSV)
+    a = ap.parse_args()
     rows = list(csv.reader(open(SRC_TSV), delimiter='\t'))
     header, body = rows[0], rows[1:]
     keep, info = [], []
+    if a.only:
+        missing = set(a.only) - {r[0] for r in body}
+        if missing:
+            raise SystemExit(f'not in {SRC_TSV}: {sorted(missing)}')
     for r in body:
         name, model_dir, phase = r[0], r[2], r[12]
-        if phase != '3' or 'lrcond' in name or model_dir == '-':
+        if a.only:
+            if name not in a.only:
+                continue
+        elif phase != '3' or 'lrcond' in name or model_dir == '-':
             continue
         n = len(lines(os.path.join(RUNS, name, 'loss_epoch.txt')))
-        if n < MIN_EPOCHS or not os.path.exists(os.path.join(RUNS, name, 'bestmodel_saved.pth')):
+        if n < a.min_epochs or not os.path.exists(os.path.join(RUNS, name, 'bestmodel_saved.pth')):
             print(f'skip {name}: {n} epochs')
             continue
         s = snapshot(name)
@@ -88,11 +107,14 @@ def main():
         r[10] = os.path.abspath(OUT)
         keep.append(r)
         print(f'{name}: {s["epochs_trained"]} epochs, best at {s["best_epoch"]}')
-    with open(DST_TSV, 'w', newline='\n') as fh:
+    with open(a.dst_tsv, 'w', newline='\n') as fh:
         fh.write('\t'.join(header) + '\n')
         fh.writelines('\t'.join(r) + '\n' for r in keep)
-    json.dump(info, open(os.path.join(SNAP, 'snapshots.json'), 'w'), indent=1)
-    print(f'{len(keep)} interim evals -> {DST_TSV}')
+    sj = os.path.join(SNAP, 'snapshots.json')       # merged by name, so earlier snapshots stay listed
+    merged = {d['name']: d for d in (json.load(open(sj)) if a.only and os.path.exists(sj) else [])}
+    merged.update({d['name']: d for d in info})
+    json.dump(list(merged.values()), open(sj, 'w'), indent=1)
+    print(f'{len(keep)} interim evals -> {a.dst_tsv}')
 
 
 if __name__ == '__main__':
