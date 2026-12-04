@@ -24,7 +24,10 @@ The DiffusionSR / Flow-Matching / LDM architecture ablation of notebook 18, redo
 - samplers: ancestral DDPM, 1,000 steps (DSR, LDM), Euler 50 steps (FM); K = 10 samples per frame; the SI metrics
   (CRPS, spread–skill, calibration, P–V maps, speed, size, GIFs).
 
-**This is an interim snapshot, not the final result.** Training (600 epochs per model) is about half done, so on
+**Section 0 has the final evaluations finished so far** (all 4,100 test frames); the rest of the notebook is the
+interim snapshot.
+
+**The interim snapshot is not the final result.** Training (600 epochs per model) was about half done, so on
 2026-11-30 every model with ≥ 135 epochs had its **best checkpoint so far** frozen and scored on **every 8th test frame**
 (513 of 4,100 frames, all 41 test conditions). Section 1 lists the epochs. Left out: 5 models still below 135 epochs
 (`dsr_enc_temp_std` is replaced by its seed-1 twin, marked †) and the 12 LR-conditioned arms (started Nov 27).
@@ -98,6 +101,54 @@ if 'Encoder alone' in set(df.kind):
     df.loc[df.kind == 'Encoder alone', ['SSR', 'cal_2s']] = np.nan
 print(f'{len(df)} evaluations, {df.N.iloc[0]} frames each (every 8th test frame), K = {df.K.max()}')
 print('Encoder-alone rows:', int((df.kind == 'Encoder alone').sum()), '(the other evals use the same frames)')
+""")
+
+md(r"""
+## 0 - Final evaluations finished so far (all 4,100 test frames)
+
+The final evaluations score each finished model's best checkpoint on **every** test frame (4,100, all 41
+conditions, K = 10), with the same samplers and metrics. They run as trainings finish, so this list grows; the
+models below finished 600 epochs or were stopped early once their validation loss had plateaued (FM enc arms).
+`interim` columns are the same model's Section 2 numbers on every 8th frame, at its Nov 30 checkpoint; `Δ %` is
+final against interim. Temperature metrics only (`T_MAE_ens` is the temperature channel for multi models too).
+""")
+
+code(r"""
+FINAL = REPO / 'eval_results' / 'ablation_v3'
+RUNS = REPO / 'diffusionsr' / 'runs' / 'ablation_v3'
+fin = []
+for p in sorted(FINAL.glob('*/*_results.json')):
+    r = json.load(open(p))
+    d = p.parent
+    sub = json.load(open(d / 'depth_subpx.json')) if (d / 'depth_subpx.json').exists() else {}
+    le = RUNS / r['train_name'] / 'loss_epoch.txt'
+    fin.append(dict(name=r['train_name'][5:], **parse(r['train_name']),
+                    epochs=len(open(le).read().split()) if le.exists() else np.nan,
+                    T_MAE_ens=r.get('MAE_ensemble_mean_temperature', r['MAE_ensemble_mean']),
+                    depth_um=sub.get('MP_MAE_subpx_mean', r['depth_mae_um']), CRPS_K=r.get('crps_all_K'),
+                    SSR=r.get('ssr_all'), cal_2s=sub.get('calibration_2sigma_subpx', r.get('calibration_2sigma')),
+                    s_per_sample=r.get('sec_per_sample'), N=r['N']))
+if fin:
+    dff = pd.DataFrame(fin).set_index('name')
+    dff.loc[dff.kind == 'Encoder alone', ['SSR', 'cal_2s']] = np.nan
+    for m in ('T_MAE_ens', 'depth_um', 'CRPS_K'):
+        dff[f'{m} interim'] = df[m].reindex(dff.index)
+        dff[f'{m} Δ %'] = 100 * (dff[m] / dff[f'{m} interim'] - 1)
+    order = {'Encoder alone': 0, 'DSR': 1, 'FM': 2, 'LDM': 3}
+    dff = dff.sort_values(['cond', 'kind', 'field', 'norm', 'seed'],
+                          key=lambda c: c.map(order) if c.name == 'kind' else c)
+    cols = ['epochs', 'T_MAE_ens', 'T_MAE_ens interim', 'T_MAE_ens Δ %', 'depth_um', 'depth_um interim',
+            'CRPS_K', 'CRPS_K interim', 'SSR', 'cal_2s', 's_per_sample']
+    display(dff[cols].style.format({c: ('{:+.1f}' if 'Δ' in c else '{:.3g}') for c in cols}, na_rep='–')
+            .format({'epochs': '{:.0f}', 's_per_sample': '{:.3f}'}, na_rep='–')
+            .background_gradient(subset=['T_MAE_ens', 'depth_um', 'CRPS_K'], cmap='RdYlGn_r'))
+    both = dff['T_MAE_ens Δ %'].dropna()
+    print(f'{len(dff)} final evaluations ({dff.N.iloc[0]} frames each); final vs interim T_MAE_ens: '
+          f'median {both.median():+.1f} %, range {both.min():+.1f} to {both.max():+.1f} %')
+    pending = [n for n in df.index if n not in dff.index and (pd.isna(df.loc[n, 'width']) or df.loc[n, 'width'] == 16)]
+    print('no final evaluation yet (training, queued, or cancelled LDM enc arms):', ', '.join(pending))
+else:
+    print('no final evaluations yet in', FINAL)
 """)
 
 md(r"""
@@ -474,6 +525,10 @@ These read the numbers above; check them against the executed tables.
    19–21 K against the encoder's 24–25 K), samples with sharp keyhole walls where the encoder is smooth (section 9),
    and an uncertainty estimate.
 6. **The ensembles are over-confident.** SSR 0.46–0.75 and depth ±2σ coverage 0.55–0.73 (ideal 1 and 0.95).
+7. **The final evaluations confirm the interim numbers** (Section 0): on all 4,100 test frames the conditioned
+   models' ensemble-mean MAE is 3–5 % higher than on the every-8th-frame subset (the encoders as well, so it is the
+   frame subset, not the later checkpoints), and the ranking is unchanged. The unconditional LDM temp/gstd moved
+   most (−16 %).
 
 **Caveats.** Interim checkpoints at 135–600 of 600 epochs (section 1); for some models the weights scored are not the
 lowest-validation epoch (resume bug, fixed in 317e90f; worst: FM enc temp/gstd seed 1, +27 % validation loss, and
